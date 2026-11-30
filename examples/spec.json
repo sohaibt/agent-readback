@@ -1,0 +1,19 @@
+{
+  "checks": [
+    {
+      "target": {"type": "file", "path": "examples/config.json"},
+      "intended": {"exists": true, "json": {"feature.enabled": true}}
+    },
+    {
+      "target": {"type": "sqlite", "db": "app.db", "table": "users", "key": {"id": 5}},
+      "intended": {"plan": "pro"},
+      "deadline": 5,
+      "interval": 0.5
+    },
+    {
+      "target": {"type": "http", "url": "http://localhost:8000/api/messages/42"},
+      "intended": {"status": "sent"},
+      "deadline": 10
+    }
+  ]
+}
