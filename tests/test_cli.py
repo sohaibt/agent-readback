@@ -81,3 +81,16 @@ def test_show_all_verified_exits_0_and_flags_bad_lines(tmp_path, capsys):
         fh.write("garbage\n")
     assert main(["show", str(log)]) == 2
     assert "line 2" in capsys.readouterr().err
+
+
+def test_check_bad_deadline_exits_2(tmp_path, capsys):
+    spec = write(tmp_path / "spec.json", {"target": {"type": "file", "path": "x"},
+                                          "intended": {"exists": True}, "deadline": "5"})
+    assert main(["check", spec, "--log", str(tmp_path / "r.jsonl")]) == 2
+    assert "deadline" in capsys.readouterr().err
+
+
+def test_show_empty_log_exits_2(tmp_path):
+    log = tmp_path / "r.jsonl"
+    log.write_text("")
+    assert main(["show", str(log)]) == 2

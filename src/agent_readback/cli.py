@@ -14,6 +14,8 @@ FAIL = {"mismatch", "partial", "timeout"}
 
 def exit_code(outcomes):
     outcomes = set(outcomes)
+    if not outcomes:  # nothing checked is not a pass
+        return 2
     if outcomes & FAIL:
         return 1
     return 0 if outcomes <= {"verified"} else 2
@@ -29,6 +31,10 @@ def load_spec(path):
         if not (isinstance(c, dict) and isinstance(c.get("target"), dict)
                 and isinstance(c.get("intended"), dict)):
             raise ValueError(f"check {i}: needs 'target' and 'intended' objects")
+        for opt in ("deadline", "interval"):
+            v = c.get(opt, 0)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+                raise ValueError(f"check {i}: {opt!r} must be a number of seconds >= 0")
     return checks
 
 

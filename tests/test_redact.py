@@ -32,3 +32,15 @@ def test_redacts_values_under_secret_keys_recursively():
 def test_redacts_diff_entries_for_secret_keys():
     out = redact([{"key": "api_token", "intended": "aaa", "observed": "bbb"}])
     assert out == [{"key": "api_token", "intended": "[REDACTED]", "observed": "[REDACTED]"}]
+
+
+def test_redacts_secret_query_params_and_keeps_others():
+    out = redact("https://api.x.com/o?access_token=abc123&id=7&key=AIzaXYZ&sig=s1")
+    assert out == "https://api.x.com/o?access_token=[REDACTED]&id=7&key=[REDACTED]&sig=[REDACTED]"
+
+
+def test_long_word_runs_redact_in_linear_time():
+    import time
+    t = time.monotonic()
+    redact("a" * 200_000)
+    assert time.monotonic() - t < 1
