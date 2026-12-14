@@ -1,5 +1,7 @@
 # agent-readback
 
+[![PyPI](https://img.shields.io/pypi/v/agent-readback)](https://pypi.org/project/agent-readback/)
+
 Your agent said "done". Was it?
 
 `agent-readback` is a small Python library and CLI. After an AI agent changes something, it reads the target again and writes a receipt saying whether the change really happened. It works with local files, SQLite rows and HTTP JSON endpoints.
