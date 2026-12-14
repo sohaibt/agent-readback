@@ -1,4 +1,4 @@
-# Publish to PyPI when a GitHub release is published.
+# Publish to PyPI when a GitHub release is published, or by hand from the Actions tab.
 # Uses PyPI trusted publishing (OIDC), so no API token is stored in the repo.
 # PyPI publisher settings: owner sohaibt, repo agent-readback,
 # workflow publish.yml, environment pypi.
@@ -7,6 +7,8 @@ name: Publish to PyPI
 on:
   release:
     types: [published]
+  # Lets you start a publish by hand from the Actions tab ("Run workflow").
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,9 +22,11 @@ jobs:
         with:
           python-version: "3.12"
       - name: Check that the tag matches the package version
+        if: github.event_name == 'release'
         run: |
           VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
           TAG="${GITHUB_REF_NAME#v}"
+          TAG="${TAG#.}"
           if [ "$TAG" != "$VERSION" ]; then
             echo "Tag $GITHUB_REF_NAME does not match version $VERSION in pyproject.toml"
             exit 1
