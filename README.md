@@ -17,10 +17,10 @@ Every check ends with one of five outcomes:
 ## Install
 
 ```bash
-pip install git+https://github.com/sohaibt/agent-readback
+pip install agent-readback
 ```
 
-Not on PyPI yet. Python 3.9+, no dependencies.
+Python 3.9+, no dependencies.
 
 ## Usage
 
