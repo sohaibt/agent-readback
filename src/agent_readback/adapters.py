@@ -7,6 +7,8 @@ import urllib.request
 from pathlib import Path
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_HASH_CHUNK = 64 * 1024
+_HTTP_MAX = 5 * 1024 * 1024
 
 
 def pluck(obj, path):
@@ -26,15 +28,28 @@ def read_file(target, intended, fetcher=None):
     flat = {k: v for k, v in intended.items() if k != "json"}
     flat.update({f"json.{k}": v for k, v in (intended.get("json") or {}).items()})
     exists = path.is_file()
-    data = path.read_bytes() if exists else None
+    json_keys = [k for k in flat if k.startswith("json.")]
+    need_bytes = exists and ("content" in flat or json_keys)
+    data = path.read_bytes() if need_bytes else None
     observed = {}
     if "exists" in flat:
         observed["exists"] = exists
     if "content" in flat:
         observed["content"] = data.decode("utf-8", "replace") if exists else None
     if "sha256" in flat:
-        observed["sha256"] = hashlib.sha256(data).hexdigest() if exists else None
-    json_keys = [k for k in flat if k.startswith("json.")]
+        if not exists:
+            observed["sha256"] = None
+        elif data is not None:
+            observed["sha256"] = hashlib.sha256(data).hexdigest()
+        else:
+            digest = hashlib.sha256()
+            with path.open("rb") as fh:
+                while True:
+                    chunk = fh.read(_HASH_CHUNK)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+            observed["sha256"] = digest.hexdigest()
     if json_keys:
         doc = json.loads(data) if exists else None  # JSONDecodeError is a ValueError
         for k in json_keys:
@@ -73,7 +88,19 @@ def read_sqlite(target, intended, fetcher=None):
 def default_fetcher(url, headers):
     req = urllib.request.Request(url, headers=headers or {}, method="GET")
     with urllib.request.urlopen(req, timeout=10) as resp:
-        return json.loads(resp.read())
+        chunks, total = [], 0
+        while True:
+            chunk = resp.read(_HASH_CHUNK)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > _HTTP_MAX:
+                raise ValueError("HTTP response exceeds 5 MiB limit")
+            chunks.append(chunk)
+    try:
+        return json.loads(b"".join(chunks))
+    except json.JSONDecodeError:
+        raise ValueError("HTTP response is not valid JSON")
 
 
 def read_http(target, intended, fetcher=None):
