@@ -1,10 +1,14 @@
 import hashlib
+import io
 import json
 import sqlite3
+from pathlib import Path
+from unittest import mock
 
 import pytest
 
-from agent_readback.adapters import read
+from agent_readback.adapters import default_fetcher, read
+from agent_readback.core import run_check
 
 
 # ---- file ----
@@ -112,3 +116,65 @@ def test_http_rejects_non_http_scheme():
 def test_unknown_target_type():
     with pytest.raises(ValueError):
         read({"type": "gmail"}, {"a": 1})
+
+
+def test_exists_only_does_not_read_bytes(tmp_path, monkeypatch):
+    p = tmp_path / "a.txt"
+    p.write_text("hello")
+
+    def boom(self):
+        raise AssertionError("Path.read_bytes should not run for exists-only checks")
+
+    monkeypatch.setattr(Path, "read_bytes", boom)
+    _, observed = read({"type": "file", "path": str(p)}, {"exists": True})
+    assert observed == {"exists": True}
+
+
+def test_streaming_sha256_skips_read_bytes(tmp_path, monkeypatch):
+    p = tmp_path / "big.bin"
+    data = b"abcdefgh" * (20 * 1024)  # 160 KiB
+    p.write_bytes(data)
+    want = hashlib.sha256(data).hexdigest()
+
+    def boom(self):
+        raise AssertionError("Path.read_bytes should not run for sha256-only checks")
+
+    monkeypatch.setattr(Path, "read_bytes", boom)
+    _, observed = read({"type": "file", "path": str(p)}, {"sha256": want})
+    assert observed["sha256"] == want
+
+
+class _FakeResponse:
+    def __init__(self, body):
+        self._buf = io.BytesIO(body)
+
+    def read(self, n=-1):
+        return self._buf.read(n)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_oversized_http_response_raises_cleanly():
+    body = b"x" * (5 * 1024 * 1024 + 1)
+    with mock.patch("urllib.request.urlopen", return_value=_FakeResponse(body)):
+        with pytest.raises(ValueError, match="5 MiB"):
+            default_fetcher("https://example.test/big", {})
+        receipt = run_check({"type": "http", "url": "https://example.test/big"}, {"ok": True})
+    assert receipt["outcome"] == "unknown"
+    assert "xxxxx" not in (receipt.get("error") or "")
+    assert body[:20].decode() not in (receipt.get("error") or "")
+
+
+def test_non_json_http_response_raises_cleanly():
+    secret = b"token=super-secret-value"
+    with mock.patch("urllib.request.urlopen", return_value=_FakeResponse(secret)):
+        with pytest.raises(ValueError, match="not valid JSON"):
+            default_fetcher("https://example.test/plain", {})
+        receipt = run_check({"type": "http", "url": "https://example.test/plain"}, {"ok": True})
+    assert receipt["outcome"] == "unknown"
+    assert "super-secret-value" not in (receipt.get("error") or "")
+    assert "token=" not in (receipt.get("error") or "")
